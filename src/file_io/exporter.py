@@ -34,10 +34,10 @@ def _format_pct_two_decimals(val: Decimal | None) -> str:
 
 def _resolve_target_label(item: LimitCheckResult) -> str:
     """한도 규칙에서 산출된 대상 라벨을 그대로 반환합니다."""
-    target = item.target_code.strip()
+    target = (item.target_code or "").strip()
     if target:
         return target
-    return item.limit_name.strip()
+    return (item.limit_name or "").strip()
 
 
 def _normalize_judgment(status: str) -> str:
@@ -53,7 +53,8 @@ def save_result_asset_value_csv(
     상환완료·평가불가 자산을 제외하고 자산코드 오름차순으로 result_asset_value.csv를 저장합니다.
     기준일 환율 또는 통화 환율 누락 자산은 평가금액까지만 적고 적용환율·원화평가액은 비웁니다.
     """
-    output_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path = Path(output_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
 
     target_records = [
         rec
@@ -85,8 +86,19 @@ def save_result_asset_value_csv(
         "원화평가액",
     ]
     df = pd.DataFrame(rows, columns=columns)
-    df.to_csv(output_path, index=False, encoding="utf-8-sig")
+    df.to_csv(out_path, index=False, encoding="utf-8-sig")
     return len(target_records)
+
+
+def save_result_asset_value_to_dir(
+    records: list[ValuationRecord],
+    output_dir: Path,
+    filename: str = "result_asset_value.csv",
+) -> Path:
+    """출력 폴더(output_dir)와 파일명을 받아 평가 결과 CSV를 저장하고 경로를 반환합니다."""
+    target_path = Path(output_dir) / filename
+    save_result_asset_value_csv(records, target_path)
+    return target_path
 
 
 def save_result_fund_nav_csv(
@@ -97,7 +109,8 @@ def save_result_fund_nav_csv(
     펀드코드 오름차순으로 result_fund_nav.csv를 저장합니다.
     헤더: 펀드코드,기초자산귀속액,현금,부채,NAV
     """
-    output_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path = Path(output_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
 
     sorted_results = sorted(nav_results, key=lambda r: r.fund_code)
 
@@ -114,8 +127,19 @@ def save_result_fund_nav_csv(
 
     columns = ["펀드코드", "기초자산귀속액", "현금", "부채", "NAV"]
     df = pd.DataFrame(rows, columns=columns)
-    df.to_csv(output_path, index=False, encoding="utf-8-sig")
+    df.to_csv(out_path, index=False, encoding="utf-8-sig")
     return len(sorted_results)
+
+
+def save_result_fund_nav_to_dir(
+    nav_results: list[FundNavResult],
+    output_dir: Path,
+    filename: str = "result_fund_nav.csv",
+) -> Path:
+    """출력 폴더(output_dir)와 파일명을 받아 펀드 NAV CSV를 저장하고 경로를 반환합니다."""
+    target_path = Path(output_dir) / filename
+    save_result_fund_nav_csv(nav_results, target_path)
+    return target_path
 
 
 def save_result_limit_check_csv(
@@ -125,19 +149,22 @@ def save_result_limit_check_csv(
     """
     펀드코드 -> 한도구분 -> 대상 오름차순으로 result_limit_check.csv를 저장합니다.
     헤더: 펀드코드,한도구분,대상,익스포저,비율,한도,판정
-    - L01·L02는 해당 펀드가 보유한 항목만 포함
-    - 대상은 한도 규칙에서 산출된 target_code(또는 limit_name)를 그대로 사용
-    - 비율·한도는 소수점 둘째 자리, 판정은 '준수'/'초과'
+- L01·L02는 해당 펀드가 보유한 항목만 포함
+- 대상은 한도 규칙에서 산출된 target_code(또는 limit_name)를 그대로 사용
+- 비율·한도는 소수점 둘째 자리, 판정은 '준수'/'초과'
     """
-    output_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path = Path(output_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
 
     filtered_items: list[tuple[str, str, str, LimitCheckResult]] = []
     for item in limit_results:
-        l_code = item.limit_code.strip().upper()
+        l_code = (item.limit_code or "").strip().upper()
         target_label = _resolve_target_label(item)
 
         # L01·L02는 해당 펀드가 실제 보유/귀속한 대상만 출력
-        if l_code in {"L01", "L02"} and item.exposure_krw_dec <= Decimal("0"):
+        if l_code in {"L01", "L02"} and (
+            item.exposure_krw_dec is None or item.exposure_krw_dec <= Decimal("0")
+        ):
             continue
 
         filtered_items.append((item.fund_code, l_code, target_label, item))
@@ -159,8 +186,19 @@ def save_result_limit_check_csv(
 
     columns = ["펀드코드", "한도구분", "대상", "익스포저", "비율", "한도", "판정"]
     df = pd.DataFrame(rows, columns=columns)
-    df.to_csv(output_path, index=False, encoding="utf-8-sig")
+    df.to_csv(out_path, index=False, encoding="utf-8-sig")
     return len(rows)
+
+
+def save_result_limit_check_to_dir(
+    limit_results: list[LimitCheckResult],
+    output_dir: Path,
+    filename: str = "result_limit_check.csv",
+) -> Path:
+    """출력 폴더(output_dir)와 파일명을 받아 한도 점검 CSV를 저장하고 경로를 반환합니다."""
+    target_path = Path(output_dir) / filename
+    save_result_limit_check_csv(limit_results, target_path)
+    return target_path
 
 
 def save_result_s01_nav_diff_csv(
@@ -170,7 +208,8 @@ def save_result_s01_nav_diff_csv(
     """
     펀드코드 오름차순으로 S-01 전분기 대비 NAV 변동 및 최대 기여 기초자산 1건 결과를 저장합니다.
     """
-    output_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path = Path(output_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
 
     sorted_results = sorted(diff_results, key=lambda r: r.fund_code)
 
@@ -201,5 +240,16 @@ def save_result_s01_nav_diff_csv(
         "최대기여자산증감액",
     ]
     df = pd.DataFrame(rows, columns=columns)
-    df.to_csv(output_path, index=False, encoding="utf-8-sig")
+    df.to_csv(out_path, index=False, encoding="utf-8-sig")
     return len(rows)
+
+
+def save_result_s01_nav_diff_to_dir(
+    diff_results: list[FundNavDiffResult],
+    output_dir: Path,
+    filename: str = "result_s01_nav_diff.csv",
+) -> Path:
+    """출력 폴더(output_dir)와 파일명을 받아 S-01 비교 CSV를 저장하고 경로를 반환합니다."""
+    target_path = Path(output_dir) / filename
+    save_result_s01_nav_diff_csv(diff_results, target_path)
+    return target_path

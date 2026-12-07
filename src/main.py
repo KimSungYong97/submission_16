@@ -30,7 +30,7 @@ def _append_log(log_lines: list[str], message: str = "") -> None:
 
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="펀드 평가·NAV·투자한도 점검 및 S-01 기준일/전분기 비교"
+        description="펀드 평가·NAV·투자한도 점검(기본 2026-09-30) 및 S-01 비교(전분기 2026-06-30 고정)"
     )
     parser.add_argument(
         "--data-dir",
@@ -48,18 +48,12 @@ def _parse_args() -> argparse.Namespace:
         "--as-of-date",
         type=date.fromisoformat,
         default=None,
-        help="비교 대상 기준일 (YYYY-MM-DD, 미지정 시 기본 2026-09-30)",
-    )
-    parser.add_argument(
-        "--prev-date",
-        type=date.fromisoformat,
-        default=None,
-        help="전분기 기준일 (YYYY-MM-DD, 기본값: 2026-06-30)",
+        help="S-01 비교 대상 기준일 (YYYY-MM-DD, 지정 시 전분기 2026-06-30 대비 S-01 실행)",
     )
     parser.add_argument(
         "--s01",
         action="store_true",
-        help="S-01 비교 실행 (<output-dir>/S01/result_s01_nav_diff.csv 및 <output-dir>/run_log.txt 출력)",
+        help="기본 기준일(2026-09-30 vs 2026-06-30)로 S-01 비교 실행",
     )
     return parser.parse_args()
 
@@ -221,20 +215,18 @@ def main() -> None:
     data_dir = args.data_dir if args.data_dir is not None else DEFAULT_DATA_DIR
     output_root = args.output_dir if args.output_dir is not None else DEFAULT_OUTPUT_DIR
 
-    explicit_as_of = args.as_of_date is not None
-    explicit_prev = args.prev_date is not None
-    as_of_date = args.as_of_date or DEFAULT_AS_OF_DATE
-    prev_date = args.prev_date or DEFAULT_PREV_DATE
-    run_s01 = args.s01 or explicit_as_of or explicit_prev
+    prev_date = DEFAULT_PREV_DATE
+    run_s01 = args.s01 or (args.as_of_date is not None)
+    curr_date = args.as_of_date or DEFAULT_AS_OF_DATE
 
     if run_s01:
-        if as_of_date <= prev_date:
+        if curr_date <= prev_date:
             output_root.mkdir(parents=True, exist_ok=True)
             s01_log_txt = output_root / "run_log.txt"
             log_lines: list[str] = []
             _append_log(
                 log_lines,
-                f"[경고] 기준일({as_of_date})이 전분기 기준일({prev_date})보다 같거나 이전입니다. "
+                f"[경고] 기준일({curr_date})이 전분기 기준일({prev_date})보다 같거나 이전입니다. "
                 f"S-01 전분기 대비 비교를 실행하지 않습니다.",
             )
             s01_log_txt.write_text("\n".join(log_lines) + "\n", encoding="utf-8")
@@ -244,17 +236,17 @@ def main() -> None:
             data_dir=data_dir,
             output_root=output_root,
             prev_date=prev_date,
-            curr_date=as_of_date,
+            curr_date=curr_date,
         )
         return
 
     log_lines = []
-    output_dir = _resolve_output_dir(output_root, as_of_date)
+    output_dir = _resolve_output_dir(output_root, DEFAULT_AS_OF_DATE)
     output_dir.mkdir(parents=True, exist_ok=True)
 
     warnings_by_file = _run_core_pipeline(
         data_dir=data_dir,
-        as_of_date=as_of_date,
+        as_of_date=DEFAULT_AS_OF_DATE,
         output_dir=output_dir,
         log_lines=log_lines,
         save_files=True,

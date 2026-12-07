@@ -63,6 +63,25 @@ def judge_limit_status(
     return "초과" if ratio_pct_dec > rounded_limit else "준수"
 
 
+def _is_special_valuation(attr: FundAssetAttribution) -> bool:
+    """오래된 평가(is_stale) 또는 대체 환율(is_fallback_fx) 플래그 여부를 반환합니다."""
+    return bool(getattr(attr, "is_stale", False) or getattr(attr, "is_fallback_fx", False))
+
+
+def _format_special_note(attr: FundAssetAttribution) -> str:
+    """특이 평가 플래그가 있는 자산의 경고 사유 문자열을 만듭니다."""
+    flags: list[str] = []
+    if getattr(attr, "is_stale", False):
+        flags.append("오래된평가")
+    if getattr(attr, "is_fallback_fx", False):
+        flags.append("대체환율")
+    flag_prefix = "/".join(flags)
+    note = (attr.valuation_note or "").strip()
+    if note:
+        return f"{attr.asset_code}[{flag_prefix}]: {note}"
+    return f"{attr.asset_code}[{flag_prefix}]"
+
+
 def _finalize_item(
     fund_code: str,
     fund_name: str,
@@ -72,14 +91,17 @@ def _finalize_item(
     exposure_krw: Decimal,
     nav_krw: Decimal,
     limit_pct: Decimal | None,
-    notes: list[str],
+    flagged_notes: list[str],
     warnings: list[str],
 ) -> LimitCheckResult:
     """익스포저와 NAV로 비율 및 준수/초과 여부를 계산하고 경고를 기록합니다."""
     ratio_pct = calc_limit_ratio_pct(exposure_krw, nav_krw)
     status = judge_limit_status(ratio_pct, limit_pct)
 
-    warn_special_valuation_in_exposure(warnings, fund_code, limit_code, target_code, notes)
+    if flagged_notes:
+        warn_special_valuation_in_exposure(
+            warnings, fund_code, limit_code, target_code, notes=flagged_notes
+        )
     if status == "초과" and limit_pct is not None:
         warn_limit_breached(
             warnings=warnings,
@@ -156,7 +178,7 @@ def _evaluate_rule(
                 exposure_krw=attr.attributed_krw_dec,
                 nav_krw=nav_krw,
                 limit_pct=rule.limit_pct_dec,
-                notes=[attr.valuation_note],
+                flagged_notes=[_format_special_note(attr)] if _is_special_valuation(attr) else [],
                 warnings=warnings,
             )
             for attr, _ in sorted(matched, key=lambda item: item[0].asset_code)
@@ -176,7 +198,7 @@ def _evaluate_rule(
         "통화",
     }:
         grouped_sums: dict[str, Decimal] = {}
-        grouped_notes: dict[str, list[str]] = {}
+        grouped_flagged: dict[str, list[str]] = {}
         for attr, meta in filtered_attrs:
             if rule.group_by == "차주그룹코드":
                 key = str(meta.get("차주그룹코드", "")).strip().upper() or "미분류"
@@ -185,7 +207,8 @@ def _evaluate_rule(
             else:
                 key = str(meta.get("통화", "")).strip().upper() or "미분류"
             grouped_sums[key] = grouped_sums.get(key, Decimal("0")) + attr.attributed_krw_dec
-            grouped_notes.setdefault(key, []).append(attr.valuation_note)
+            if _is_special_valuation(attr):
+                grouped_flagged.setdefault(key, []).append(_format_special_note(attr))
 
         if not grouped_sums:
             return [
@@ -198,7 +221,7 @@ def _evaluate_rule(
                     exposure_krw=Decimal("0"),
                     nav_krw=nav_krw,
                     limit_pct=rule.limit_pct_dec,
-                    notes=[],
+                    flagged_notes=[],
                     warnings=warnings,
                 )
             ]
@@ -213,7 +236,7 @@ def _evaluate_rule(
                 exposure_krw=grouped_sums[key],
                 nav_krw=nav_krw,
                 limit_pct=rule.limit_pct_dec,
-                notes=grouped_notes.get(key, []),
+                flagged_notes=grouped_flagged.get(key, []),
                 warnings=warnings,
             )
             for key in sorted(grouped_sums.keys())
@@ -224,7 +247,11 @@ def _evaluate_rule(
         (attr.attributed_krw_dec for attr, _ in filtered_attrs),
         Decimal("0"),
     )
-    notes = [attr.valuation_note for attr, _ in filtered_attrs]
+    flagged_notes = [
+        _format_special_note(attr)
+        for attr, _ in filtered_attrs
+        if _is_special_valuation(attr)
+    ]
 
     return [
         _finalize_item(
@@ -236,7 +263,7 @@ def _evaluate_rule(
             exposure_krw=total_exposure,
             nav_krw=nav_krw,
             limit_pct=rule.limit_pct_dec,
-            notes=notes,
+            flagged_notes=flagged_notes,
             warnings=warnings,
         )
     ]

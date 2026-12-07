@@ -37,6 +37,8 @@ class FundAssetAttribution:
     share_pct_dec: Decimal
     attributed_krw_dec: Decimal
     valuation_note: str = ""
+    is_stale: bool = False
+    is_fallback_fx: bool = False
 
 
 @dataclass
@@ -91,8 +93,8 @@ def calculate_fund_attributions(
 ) -> tuple[list[FundAssetAttribution], list[str]]:
     """
     보유 지분율 데이터를 순회하며 유효한 기초자산·펀드 조합별 펀드귀속액을 계산합니다.
-    - 기준일 이후 취득 자산, 지분율 오류/누락, 미존재 자산, 상환완료 자산, 원화평가액 미산출 자산은 제외하고 경고합니다.
-    - 만기일과 상태/평가기준일 불일치, 지분율 합계 100% 불일치, 특이 평가 반영도 경고합니다.
+- 기준일 이후 취득 자산, 지분율 오류/누락, 미존재 자산, 상환완료 자산, 원화평가액 미산출 자산은 제외하고 경고합니다.
+- 만기일과 상태/평가기준일 불일치, 지분율 합계 100% 불일치, 특이 평가 반영도 경고합니다.
     """
     out_warnings = warnings if warnings is not None else []
     maturity_map = maturity_by_code or {}
@@ -103,6 +105,7 @@ def calculate_fund_attributions(
     reported_redeemed: set[tuple[str, str]] = set()
     reported_unvalued: set[tuple[str, str]] = set()
     checked_maturity: set[tuple[str, str]] = set()
+    seen_holdings_pairs: set[tuple[str, str]] = set()
 
     if holdings_df.empty:
         warn_empty_holdings(out_warnings)
@@ -131,8 +134,12 @@ def calculate_fund_attributions(
             warn_missing_valuation_asset(out_warnings, fund_code, asset_code)
             continue
 
-        # 만기일 vs 상태/평가기준일 불일치 점검(조합당 1회 기록)
         pair = (fund_code, asset_code)
+        if pair in seen_holdings_pairs:
+            continue
+        seen_holdings_pairs.add(pair)
+
+        # 만기일 vs 상태/평가기준일 불일치 점검(조합당 1회 기록)
         if pair not in checked_maturity:
             checked_maturity.add(pair)
             warn_maturity_mismatch(
@@ -175,6 +182,8 @@ def calculate_fund_attributions(
                 share_pct_dec=share_pct_dec,
                 attributed_krw_dec=attributed_krw,
                 valuation_note=rec.note,
+                is_stale=bool(getattr(rec, "is_stale", False)),
+                is_fallback_fx=bool(getattr(rec, "is_fallback_fx", False)),
             )
         )
 

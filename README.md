@@ -4,8 +4,8 @@
 |---|---|
 | 실행 환경 | macOS, Python 3.8.5, pandas 1.1.3, Visual Studio Code |
 | 설치 명령 | pip install pandas==1.1.3 |
-| 실행 명령 | 기능 1,2,3 : PYTHONPATH=src python3 main.py --data-dir /경로/다른_데이터_폴더 --output-dir /경로/다른_출력_폴더, 
-    심화기능 : PYTHONPATH=src python3 main.py --data-dir /경로/다른_데이터_폴더 --output-dir /경로/다른_출력_폴더 --as-of-date 기준일(2026-09-30) |
+| 실행 명령 | 기능 1,2,3 : PYTHONPATH=src python3 src/main.py --data-dir /경로/다른_데이터_폴더 --output-dir /경로/다른_출력_폴더, 
+    심화기능 : PYTHONPATH=src python3 src/main.py --data-dir /경로/다른_데이터_폴더 --output-dir /경로/다른_출력_폴더 --as-of-date 기준일(2026-09-30) |
 | 예상 소요시간 | 기능 1,2,3 : 0.678초 / 심화기능 : 0.792 |
 | 미구현 사항 | 핵심 기능 로직 및 주요 예외 처리 구현 완료 |
 
@@ -23,11 +23,11 @@ pip install pandas==1.1.3
 ### 2-3. 결과 생성 실행
 프로젝트 루트 폴더의 터미널에서 아래 명령어를 입력하여 2026-09-30 기준 결과 파일을 생성합니다.
 -----------------------------
-일반 기능 : PYTHONPATH=src python3 main.py --data-dir /경로/다른_데이터_폴더 --output-dir /경로/다른_출력_폴더
+일반 기능 : PYTHONPATH=src python3 src/main.py --data-dir /경로/다른_데이터_폴더 --output-dir /경로/다른_출력_폴더
  - --data-dir : 아무 인자도 넘기지 않으면 기본값 data/
  - --output-dir : 아무 인자도 넘기지 않으면 기본값 output/
 
-심화 기능 : PYTHONPATH=src python3 main.py --data-dir /경로/다른_데이터_폴더 --output-dir /경로/다른_출력_폴더 --as-of-date 기준일(2026-09-30)
+심화 기능 : PYTHONPATH=src python3 src/main.py --data-dir /경로/다른_데이터_폴더 --output-dir /경로/다른_출력_폴더 --as-of-date 기준일(2026-09-30)
  - --data-dir : 아무 인자도 넘기지 않으면 기본값 data/
  - --output-dir : 아무 인자도 넘기지 않으면 기본값 output/
  - --as-of-date : 년-월-일 형식, 아무 인자도 넘기지 않으면 기본값 2026-09-30

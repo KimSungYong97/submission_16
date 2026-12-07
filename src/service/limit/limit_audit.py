@@ -80,6 +80,13 @@ def warn_limit_breached(
     )
 
 
+def _has_special_flag(item: object) -> bool:
+    """오래된 평가(is_stale) 또는 대체 환율(is_fallback_fx) 플래그 여부를 확인합니다."""
+    return bool(
+        getattr(item, "is_stale", False) or getattr(item, "is_fallback_fx", False)
+    )
+
+
 def warn_special_valuation_in_exposure(
     warnings: list[str],
     fund_code: str,
@@ -90,21 +97,23 @@ def warn_special_valuation_in_exposure(
 ) -> None:
     """
     오래된 평가(is_stale)나 대체 환율(is_fallback_fx) 플래그가 있는 자산의 귀속액이
-    한도 점검 익스포저에 포함된 경우 판단 근거를 남깁니다.
+    한도 점검 익스포저에 포함된 경우에만 판단 근거를 남깁니다.
     """
     reasons: list[str] = []
 
     if flagged_records:
         for rec in flagged_records:
-            if rec.is_stale or rec.is_fallback_fx:
-                label = rec.note.strip() or f"{rec.asset_code} 특이 평가 반영"
-                if label not in reasons:
+            if _has_special_flag(rec):
+                label = (getattr(rec, "note", "") or "").strip() or (
+                    f"{getattr(rec, 'asset_code', '')} 특이 평가 반영"
+                ).strip()
+                if label and label not in reasons:
                     reasons.append(label)
 
-    # 기존 notes 인자만 넘기는 호출부 호환용 fallback
+    # limit_check.py에서 이미 is_stale/is_fallback_fx가 True인 자산의 사유만 넘긴 경우
     if not reasons and notes:
         for n in notes:
-            cleaned = n.strip()
+            cleaned = str(n).strip()
             if cleaned and cleaned not in reasons:
                 reasons.append(cleaned)
 
